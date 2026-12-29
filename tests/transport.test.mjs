@@ -130,6 +130,26 @@ test("stream yields the chunks", async () => {
   assert.deepEqual(chunks, ["a", "b"]);
 });
 
+test("return closes an unread research response without pulling any bytes", async () => {
+  const body = new Readable({ read() { assert.fail("unexpected read"); } });
+  const t = createTransport({ apiKey: "k", adapter: stub(200, body) });
+  const stream = await t.stream("research", { input: "x", stream: true });
+
+  assert.equal(body.destroyed, false);
+  assert.deepEqual(await stream.return(), { done: true, value: undefined });
+  assert.equal(body.destroyed, true);
+});
+
+test("throw closes an unread research response and preserves the error", async () => {
+  const body = Readable.from([Buffer.from("a")]);
+  const t = createTransport({ apiKey: "k", adapter: stub(200, body) });
+  const stream = await t.stream("research", { input: "x", stream: true });
+
+  const reason = new Error("cancelled");
+  await assert.rejects(stream.throw(reason), error => error === reason);
+  assert.equal(body.destroyed, true);
+});
+
 test("client.search still returns camelCase", async () => {
   process.env.NO_PROXY = "127.0.0.1";
   const srv = createServer((req, res) => {

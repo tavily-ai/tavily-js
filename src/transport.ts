@@ -38,6 +38,9 @@ async function readBody(stream: Readable): Promise<unknown> {
 
 async function* chunks(stream: Readable): AsyncGenerator<Buffer, void, unknown> {
   try {
+    // Primed by stream() so return() and throw() run finally even before
+    // the first consumer read. Do not pull from the HTTP body yet.
+    yield Buffer.alloc(0);
     yield* stream;
   } finally {
     stream.destroy();
@@ -142,7 +145,9 @@ export function createTransport(
         { method: "post", data: body, responseType: "stream" },
         opts
       );
-      return chunks(response.data);
+      const iterator = chunks(response.data);
+      await iterator.next(); // Consume only the initial marker.
+      return iterator;
     },
   };
 }
